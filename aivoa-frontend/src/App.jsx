@@ -1,5 +1,5 @@
-import AivoaDashboard from "./components/AivoaDashboard.jsx";
+import AppShell from "./components/shell/AppShell.jsx";
 
 export default function App() {
-  return <AivoaDashboard />;
+  return <AppShell />;
 }

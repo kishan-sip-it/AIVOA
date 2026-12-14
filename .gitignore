@@ -67,3 +67,6 @@ htmlcov/
 .vercel
 .env*
 !.env.example
+
+# Frontend source lives in aivoa-frontend/src/lib (the Python "lib/" rule above would hide it).
+!aivoa-frontend/src/lib/

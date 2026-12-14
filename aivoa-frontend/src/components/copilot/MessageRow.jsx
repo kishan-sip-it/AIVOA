@@ -23,19 +23,31 @@ function UserLabel({ timestamp }) {
 
 // One transcript row. No avatars, no bubbles for Copilot: its text sits on
 // the panel like a log; the user's own lines are set off in a sunken block.
-export default function MessageRow({ message, showLabel, locked, onRetry, processing }) {
+// The welcome line's example is an identifier: never break it at a hyphen.
+function WelcomeText({ content }) {
+  const match = content.match(/'[^']*ATF-[^']*'/);
+  if (!match) return content;
+  const at = match.index;
+  return (
+    <>
+      {content.slice(0, at)}
+      <span className="whitespace-nowrap">{match[0]}</span>
+      {content.slice(at + match[0].length)}
+    </>
+  );
+}
+
+export default function MessageRow({ message, showLabel, locked, onRetry, processing, canRetry = true }) {
   const { role, kind, content, timestamp } = message;
 
   if (kind === "system") {
+    // A full-width hairline with the line left-aligned under it, so a wrap
+    // never leaves stub rules on either side.
     return (
-      <div className="flex items-center gap-2 text-meta text-ink-500" role="note">
-        <span className="h-px flex-1 bg-line" aria-hidden />
-        <span className="flex max-w-[85%] items-center gap-1.5 text-center">
-          <Lock className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden />
-          {content}
-        </span>
-        <span className="h-px flex-1 bg-line" aria-hidden />
-      </div>
+      <p className="flex items-start gap-1.5 border-t border-line pt-3 text-meta text-ink-500" role="note">
+        <Lock className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={2} aria-hidden />
+        <span className="min-w-0">{content}</span>
+      </p>
     );
   }
 
@@ -84,7 +96,7 @@ export default function MessageRow({ message, showLabel, locked, onRetry, proces
           <TriangleAlert className="mt-[3px] h-3.5 w-3.5 shrink-0 text-critical-fg" strokeWidth={1.75} aria-hidden />
           <span className="whitespace-pre-wrap break-words">{message.display || stripLeadingEmoji(content)}</span>
         </p>
-        {message.retry && !locked && (
+        {message.retry && canRetry && !locked && (
           <button
             type="button"
             onClick={() => onRetry(message)}
@@ -105,7 +117,9 @@ export default function MessageRow({ message, showLabel, locked, onRetry, proces
   return (
     <div className={warning ? "pl-3 shadow-[inset_2px_0_0_#B42318]" : ""}>
       {showLabel && <AssistantLabel timestamp={timestamp} />}
-      <p className="whitespace-pre-wrap break-words text-ui text-ink-900">{stripLeadingEmoji(content)}</p>
+      <p className="whitespace-pre-wrap break-words text-ui text-ink-900">
+        {message.id === "welcome" ? <WelcomeText content={content} /> : stripLeadingEmoji(content)}
+      </p>
     </div>
   );
 }

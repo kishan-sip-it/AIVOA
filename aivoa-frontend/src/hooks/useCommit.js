@@ -22,6 +22,18 @@ import { isDesktop } from "../lib/media";
 import { showToast } from "../lib/toast";
 import { shortId, uid } from "../lib/format";
 
+// Where focus lands after Undo, or when the toast closes with focus in it:
+// the first visible, enabled candidate.
+function focusFirst(...ids) {
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (el && !el.disabled && el.getClientRects().length) {
+      el.focus({ preventScroll: id === "record-scroller" });
+      return;
+    }
+  }
+}
+
 function focusLater(id) {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
@@ -62,7 +74,7 @@ export function useCommit() {
           id: uid(),
           role: "assistant",
           kind: "system",
-          content: `Committed to the QMS ledger as ${shortId(result.id)}. This record is now read-only.`,
+          content: `Committed as ${shortId(result.id)} · read-only`,
           timestamp: new Date().toISOString(),
         })
       );
@@ -101,6 +113,7 @@ export function useCommit() {
         dispatch(restoreChat(chat));
         restoreConversation(conversation);
       },
+      returnFocus: () => focusFirst("clear-button", "clear-button-m", "record-scroller"),
     });
   }, [dispatch, store]);
 
@@ -113,6 +126,7 @@ export function useCommit() {
       text: "Chat cleared",
       actionLabel: "Undo",
       onAction: () => dispatch(restoreChat(chat)),
+      returnFocus: () => focusFirst("clear-chat-button", "copilot-composer"),
     });
   }, [dispatch, store]);
 

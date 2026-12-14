@@ -6,7 +6,9 @@ import { formatTime } from "../../lib/format";
 import ReadinessMeter from "../common/ReadinessMeter.jsx";
 
 // Phone/tablet: sticky 32px strip under the app bar with the meter and
-// tappable names of what is still missing.
+// tappable names of what is still missing. It clips only sideways
+// (overflow-x: clip), so the links' 44px hit areas and focus rings can
+// extend above and below it.
 export default function ReadinessStrip() {
   const missing = useSelector(selectMissing);
   const committedAt = useSelector((s) => s.complaint.committedAt);
@@ -40,8 +42,8 @@ export default function ReadinessStrip() {
   }
 
   return (
-    <div className="sticky top-12 z-10 flex h-8 items-center gap-3 overflow-hidden border-b border-line bg-white px-4 md:px-6 lg:hidden">
-      <ReadinessMeter className="w-20 shrink-0" tooltips={false} />
+    <div className="sticky top-12 z-10 flex h-8 items-center gap-3 overflow-x-clip border-b border-line bg-white px-4 md:px-6 lg:hidden">
+      <ReadinessMeter className="w-20 shrink-0" interactive={false} />
       {content}
     </div>
   );

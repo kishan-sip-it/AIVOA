@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { ArrowUp, Paperclip } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
 import { ACCEPT, useCopilotActions } from "../../hooks/useCopilotActions";
@@ -14,22 +14,45 @@ export default function Composer() {
   const focused = useSelector((s) => s.ui.composerFocused);
   const processing = useSelector((s) => s.complaint.isProcessing);
   const aiOff = useSelector((s) => s.complaint.aiAvailable === false);
+  const mobileTab = useSelector((s) => s.ui.mobileTab);
   const locked = useSelector(selectLocked);
   const { sendText, sendFile } = useCopilotActions();
   const textRef = useRef(null);
   const wrapRef = useRef(null);
   const fileRef = useRef(null);
 
-  // Auto-grow from 1 to 6 lines.
-  useLayoutEffect(() => {
+  // Auto-grow from 1 to 6 lines. On a phone the panel first renders hidden
+  // (display:none on the Record tab), where scrollHeight is 0, so it is
+  // measured again when the tab or its size changes, and never drops below
+  // one line.
+  const resize = useCallback(() => {
     const el = textRef.current;
     if (!el) return;
     const style = window.getComputedStyle(el);
     const line = parseFloat(style.lineHeight) || 20;
     const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    const min = line + padding;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, line * MAX_ROWS + padding)}px`;
-  }, [draft]);
+    const next = el.scrollHeight ? Math.min(el.scrollHeight, line * MAX_ROWS + padding) : min;
+    el.style.height = `${Math.max(min, next)}px`;
+  }, []);
+
+  useLayoutEffect(resize, [draft, mobileTab, resize]);
+
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el) return undefined;
+    // Fires when the panel goes from display:none to visible, and on width
+    // changes that rewrap the draft.
+    let width = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      resize();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [resize]);
 
   // Phone: the transcript reserves room for the fixed composer.
   useEffect(() => {
@@ -53,10 +76,10 @@ export default function Composer() {
   }
 
   const placeholder = locked
-    ? "This record is committed. Start a new intake to continue."
+    ? "Committed. Start a new intake to continue."
     : aiOff
-    ? "AI is off. Pasted text stays in the conversation for the record."
-    : "Paste a complaint, or ask for a change, e.g. 'batch is ATF-24-1038'";
+    ? "AI is off. Notes stay with the record."
+    : "Paste a complaint or ask for a change";
 
   return (
     <div
@@ -111,7 +134,7 @@ export default function Composer() {
             onClick={() => fileRef.current?.click()}
             disabled={locked || processing}
             aria-label="Attach a file"
-            className="btn-ghost -ml-0.5 px-2.5"
+            className="btn-ghost -ml-0.5 min-w-11 px-2.5 lg:min-w-0"
           >
             <Paperclip className="h-4 w-4" strokeWidth={1.75} aria-hidden />
             <span className="max-[399px]:sr-only">Attach</span>

@@ -1,6 +1,6 @@
 import { Check, Lock } from "lucide-react";
 import { useSelector } from "react-redux";
-import { selectSectionStates } from "../../store/selectors";
+import { selectAssessmentColumn, selectSectionStates } from "../../store/selectors";
 import { formatDateTime } from "../../lib/format";
 import AssessmentPanel from "../assessment/AssessmentPanel.jsx";
 import DuplicateList from "../assessment/DuplicateList.jsx";
@@ -37,7 +37,7 @@ function RecordHeader() {
   );
 }
 
-function DuplicatesSection() {
+function DuplicatesSection({ className }) {
   const state = useSelector(selectSectionStates)["06"];
   const n = typeof state.value === "number" ? state.value : 0;
   const status =
@@ -50,13 +50,8 @@ function DuplicatesSection() {
       <Check className="h-3.5 w-3.5 text-ok-fg" strokeWidth={2} aria-label="No duplicates" />
     ) : null;
   return (
-    <Section id="06" title="Possible duplicates" status={status} className="wide:hidden">
-      <div className="hidden xl:block">
-        <DuplicateList variant="table" showHeading={false} />
-      </div>
-      <div className="xl:hidden">
-        <DuplicateList variant="rows" showHeading={false} />
-      </div>
+    <Section id="06" title="Possible duplicates" status={status} className={className}>
+      <DuplicateList showHeading={false} />
     </Section>
   );
 }
@@ -65,16 +60,26 @@ const SPAN_HALF = "col-span-2 md:col-span-1";
 
 // The record: header, numbered sections 01–06, and the commit bar (lg+).
 // Below lg the page itself scrolls; at lg+ this column scrolls on its own.
-export default function RecordForm({ className = "" }) {
+// `landmark`: the record is the page's <main> at lg+. On phones AppShell's
+// <main> wraps both tabs, so the record is a labelled region instead.
+export default function RecordForm({ className = "", landmark = true }) {
   const states = useSelector(selectSectionStates);
   const locked = useSelector((s) => Boolean(s.complaint.qmsReference));
+  // At `wide` sections 05 and 06 move to their own column when it is shown.
+  const column = useSelector(selectAssessmentColumn);
+  const inColumn = column ? "wide:hidden" : "";
+  // With no column at `wide` the record is ~1200px: every section uses the
+  // same 3-column grid so nothing stretches or leaves a gap.
+  const three = column ? "ultra:grid-cols-3" : "wide:grid-cols-3";
+  const span2 = column ? "ultra:col-span-2" : "wide:col-span-2";
+  const Tag = landmark ? "main" : "section";
 
   return (
-    <main id="record" aria-label="Complaint record" className={`flex flex-col bg-white lg:min-h-0 ${className}`}>
+    <Tag id="record" aria-label="Complaint record" className={`flex flex-col bg-white lg:min-h-0 ${className}`}>
       <ReadinessStrip />
-      <div id="record-scroller" className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+      <div id="record-scroller" tabIndex={-1} className="relative outline-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         {locked && (
-          <div className="flex items-center gap-2 border-b border-ok-line bg-ok-bg px-4 py-2 text-meta text-ok-fg md:px-6 xl:px-8">
+          <div className="hidden items-center gap-2 border-b border-ok-line bg-ok-bg px-4 py-2 text-meta text-ok-fg md:px-6 lg:flex xl:px-8">
             <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
             Read-only. This record is in the QMS ledger.
           </div>
@@ -91,13 +96,13 @@ export default function RecordForm({ className = "" }) {
           )}
         </div>
 
-        <DuplicateBanner />
+        <DuplicateBanner className={inColumn} />
 
         <div className="px-4 pb-8 pt-6 md:px-6 lg:pb-10 xl:px-8">
           <Section id="01" title="Origin & customer" first status={states["01"]}>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 ultra:grid-cols-3">
+            <div className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${three}`}>
               <Field name="complaint_source" />
-              <Field name="customer_name" />
+              <Field name="customer_name" className={span2} />
             </div>
           </Section>
 
@@ -113,9 +118,9 @@ export default function RecordForm({ className = "" }) {
           </Section>
 
           <Section id="03" title="Facility & material" status={states["03"]}>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 ultra:grid-cols-3">
+            <div className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${three}`}>
               <Field name="originating_site_block" />
-              <Field name="impacted_npm" />
+              <Field name="impacted_npm" className={span2} />
             </div>
           </Section>
 
@@ -128,17 +133,17 @@ export default function RecordForm({ className = "" }) {
             </div>
           </Section>
 
-          <AssessmentPanel placement="inline" />
-          <DuplicatesSection />
+          <AssessmentPanel placement="inline" className={inColumn} />
+          <DuplicatesSection className={inColumn} />
 
           {!locked && (
             <div className="mt-8 lg:hidden">
-              <ClearButton className="-ml-3.5" />
+              <ClearButton id="clear-button-m" className="-ml-3.5" />
             </div>
           )}
         </div>
       </div>
       <CommitBar />
-    </main>
+    </Tag>
   );
 }

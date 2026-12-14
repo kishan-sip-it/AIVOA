@@ -59,6 +59,14 @@ export default function Transcript() {
   const [showPill, setShowPill] = useState(false);
   const items = useMemo(() => buildItems(messages), [messages]);
   const onlyWelcome = messages.length === 1 && messages[0].id === "welcome";
+  // Retry is offered only while the error is Copilot's latest word: once
+  // anything newer has answered, resending would duplicate it.
+  const lastAssistantId = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i].role === "assistant" && messages[i].kind !== "system") return messages[i].id;
+    }
+    return null;
+  }, [messages]);
 
   // Desktop: this column scrolls. Phone: the page scrolls.
   const metrics = useCallback(() => {
@@ -108,7 +116,7 @@ export default function Transcript() {
         aria-live="polite"
         aria-relevant="additions"
         aria-label="Conversation with Copilot"
-        className="space-y-4 px-4 py-4 pb-[calc(var(--composer-h,120px)+64px+env(safe-area-inset-bottom)+16px)] md:px-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-4 lg:pb-4"
+        className="relative space-y-4 px-4 py-4 pb-[calc(var(--composer-h,120px)+64px+env(safe-area-inset-bottom)+16px)] md:px-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-4 lg:pb-4"
       >
         {items.map((item) =>
           item.type === "notice" ? (
@@ -123,6 +131,7 @@ export default function Transcript() {
                 locked={locked}
                 onRetry={retry}
                 processing={processing}
+                canRetry={item.message.id === lastAssistantId}
               />
               {onlyWelcome && item.message.id === "welcome" && !locked && (
                 <div className="mt-3">

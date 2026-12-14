@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { isSupportedFile, useCopilotActions } from "../../hooks/useCopilotActions";
+import { useIsDesktop } from "../../hooks/useMedia";
+import { selectAssessmentColumn } from "../../store/selectors";
 import { clearHighlights } from "../../store/complaintSlice";
 import { setMobileTab } from "../../store/uiSlice";
 import { isDesktop } from "../../lib/media";
@@ -113,23 +115,41 @@ export default function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [dispatch]);
 
+  const desktop = useIsDesktop();
+  const column = useSelector(selectAssessmentColumn);
+
+  // Below lg the two panes are phone tabs: each sits in a tabpanel, and the
+  // page's <main> wraps both so a landmark and an h1 exist on either tab.
+  const Content = desktop ? "div" : "main";
+  const phonePanel = (id, children) =>
+    desktop ? (
+      children
+    ) : (
+      <div role="tabpanel" id={`panel-${id}`} aria-labelledby={`tab-${id}`} hidden={tab !== id}>
+        {children}
+      </div>
+    );
+
   return (
     <div
       className="min-h-dvh bg-canvas lg:grid lg:h-dvh lg:grid-rows-[48px_minmax(0,1fr)] lg:overflow-hidden"
       {...drop.handlers}
     >
       <AppBar />
-      <div className="bg-white pb-[calc(64px+env(safe-area-inset-bottom))] lg:grid lg:bg-transparent lg:min-h-0 lg:grid-cols-[56px_minmax(0,1fr)_360px] lg:pb-0 xl:grid-cols-[232px_minmax(0,1fr)_400px] wide:grid-cols-[248px_minmax(0,1fr)_380px_460px]">
+      <Content
+        className={`bg-white pb-[calc(64px+env(safe-area-inset-bottom))] lg:grid lg:min-h-0 lg:grid-cols-[56px_minmax(0,1fr)_360px] lg:bg-transparent lg:pb-0 xl:grid-cols-[232px_minmax(0,1fr)_400px] ${
+          column ? "wide:grid-cols-[248px_minmax(0,1fr)_380px_460px]" : "wide:grid-cols-[248px_minmax(0,1fr)_460px]"
+        }`}
+      >
         <RecordRail />
-        <RecordForm className={`${tab === "record" ? "" : "hidden"} min-h-[calc(100dvh-48px-64px)] lg:flex lg:min-h-0`} />
-        <section
-          aria-label="Assessment"
-          className="hidden min-h-0 flex-col border-l border-line bg-white wide:flex"
-        >
-          <AssessmentPanel placement="column" />
-        </section>
-        <CopilotPanel className={`${tab === "copilot" ? "" : "hidden"} lg:flex`} />
-      </div>
+        {phonePanel("record", <RecordForm landmark={desktop} className="min-h-[calc(100dvh-48px-64px)] lg:flex lg:min-h-0" />)}
+        {column && (
+          <section aria-label="Assessment" className="hidden min-h-0 flex-col border-l border-line bg-white wide:flex">
+            <AssessmentPanel placement="column" />
+          </section>
+        )}
+        {phonePanel("copilot", <CopilotPanel className="min-h-[calc(100dvh-48px-64px)] lg:flex lg:min-h-0" />)}
+      </Content>
       <MobileDock />
       <Toast />
       <DropOverlay state={drop.state} />

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PowerOff } from "lucide-react";
 import { useSelector } from "react-redux";
-import { selectAssessmentState } from "../../store/selectors";
+import { selectAssessmentState, selectLocked } from "../../store/selectors";
 import CopyButton from "../common/CopyButton.jsx";
 import SeverityBadge from "../common/SeverityBadge.jsx";
 import DuplicateList from "./DuplicateList.jsx";
@@ -83,31 +83,9 @@ function useFlashKeys(values) {
   return flash;
 }
 
-// Column only: a quiet outline of what Copilot will fill in, so the column
-// reads as a form waiting for input rather than an empty void.
-function Outline() {
-  const terms = [
-    ["Severity", "w-24"],
-    ["Suggested next action", "w-[85%]"],
-    ["Initial risk", "w-[70%]"],
-    ["Summary", "w-[90%]"],
-    ["Root cause", "w-[60%]"],
-    ["CAPA", "w-[80%]"],
-  ];
-  return (
-    <dl className="mt-5 space-y-4" aria-label="Fields Copilot fills in">
-      {terms.map(([term, width]) => (
-        <div key={term}>
-          <dt className="eyebrow">{term}</dt>
-          <dd className={`mt-1.5 h-2 rounded-chip bg-sunken ${width}`} aria-hidden />
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 function Body({ placement }) {
   const state = useSelector(selectAssessmentState);
+  const locked = useSelector(selectLocked);
   const { severity, rows } = useAssessment();
   const values = Object.fromEntries([["severity", severity], ...rows.map((r) => [r.key, r.value])]);
   const flash = useFlashKeys(values);
@@ -121,6 +99,9 @@ function Body({ placement }) {
       </div>
     );
   }
+  if (locked && (state === "off" || state === "empty")) {
+    return <p className="text-ui text-ink-500">Not assessed. QA sets severity and CAPA in review.</p>;
+  }
   if (state === "off") {
     return (
       <p className="flex items-start gap-2 text-ui text-ink-500">
@@ -133,16 +114,11 @@ function Body({ placement }) {
     );
   }
   if (state === "empty") {
-    return (
-      <>
-        <p className="text-ui text-ink-500">Appears after Copilot reads the complaint.</p>
-        {placement === "column" && <Outline />}
-      </>
-    );
+    return <p className="text-ui text-ink-500">Appears after Copilot reads the complaint.</p>;
   }
 
   const inline = placement === "inline";
-  const grid = inline ? "grid gap-y-3 xl:grid-cols-[148px_minmax(0,1fr)] xl:gap-x-6" : "grid gap-y-1";
+  const grid = inline ? "grid gap-y-3 xl:grid-cols-[176px_minmax(0,1fr)] xl:gap-x-6" : "grid gap-y-1";
   const dt = inline ? "eyebrow pt-0.5" : "eyebrow mt-3 first:mt-0";
   const present = rows.filter((r) => r.value);
 
@@ -182,10 +158,12 @@ function Row({ row, dt, inline, flash }) {
   );
 }
 
-// Copilot's suggested assessment. Inline as section 05 below `wide`;
-// its own column (with the duplicate list) at `wide`.
-export default function AssessmentPanel({ placement = "inline" }) {
+// Copilot's suggested assessment. Inline as section 05; at `wide` it moves
+// to its own column (with the duplicate list) once there is something in it.
+export default function AssessmentPanel({ placement = "inline", className = "" }) {
   const severity = useSelector((s) => s.complaint.riskAssessment?.severity_suggested);
+  const locked = useSelector(selectLocked);
+  const meta = locked ? undefined : "Suggested by Copilot. Review before committing.";
 
   if (placement === "column") {
     return (
@@ -194,13 +172,13 @@ export default function AssessmentPanel({ placement = "inline" }) {
           <h2 className="eyebrow">Assessment</h2>
           <SeverityBadge severity={severity} />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="relative min-h-0 flex-1 overflow-y-auto">
           <section id="col-05" aria-label="Risk assessment" className="scroll-mt-4 px-5 py-5">
             <p className="mb-4 text-meta text-ink-500">Suggested by Copilot. Review before committing.</p>
             <Body placement="column" />
           </section>
           <section id="col-06" aria-labelledby="col-06-title" className="scroll-mt-4 border-t border-line px-5 py-5">
-            <DuplicateList variant="rows" headingId="col-06-title" />
+            <DuplicateList headingId="col-06-title" />
           </section>
         </div>
       </div>
@@ -208,7 +186,7 @@ export default function AssessmentPanel({ placement = "inline" }) {
   }
 
   return (
-    <Section id="05" title="Risk assessment" meta="Suggested by Copilot. Review before committing." className="wide:hidden">
+    <Section id="05" title="Risk assessment" meta={meta} className={className}>
       <Body placement="inline" />
     </Section>
   );

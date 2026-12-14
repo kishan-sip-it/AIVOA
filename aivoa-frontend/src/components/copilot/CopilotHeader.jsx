@@ -1,6 +1,7 @@
 import { Eraser, Sparkles } from "lucide-react";
 import { useSelector } from "react-redux";
 import { useCommit } from "../../hooks/useCommit";
+import { useIsDesktop } from "../../hooks/useMedia";
 import Tooltip from "../common/Tooltip.jsx";
 
 function StatusDot() {
@@ -18,6 +19,9 @@ export default function CopilotHeader() {
   const processing = useSelector((s) => s.complaint.isProcessing);
   const hasChat = useSelector((s) => s.chat.messages.some((m) => m.id !== "welcome"));
   const { clearChat } = useCommit();
+  // On the phone's Copilot tab this is the only visible heading, so it is
+  // the page's h1 there.
+  const Heading = useIsDesktop() ? "h2" : "h1";
 
   return (
     <div className="shrink-0">
@@ -25,13 +29,14 @@ export default function CopilotHeader() {
         <span className="grid h-5 w-5 shrink-0 place-items-center rounded-chip bg-petrol-50 text-petrol-600">
           <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
         </span>
-        <h2 className="text-[13px] font-semibold leading-5 text-ink-900">Copilot</h2>
+        <Heading className="text-[13px] font-semibold leading-5 text-ink-900">Copilot</Heading>
         <StatusDot />
         <span className="truncate text-meta text-ink-500">{aiOff ? "AI off · manual mode" : "Intake assistant"}</span>
         <div className="ml-auto -mr-2 lg:-mr-1.5">
           <Tooltip label="Clear chat" describe={false} align="end">
             <button
               type="button"
+              id="clear-chat-button"
               aria-label="Clear chat"
               onClick={clearChat}
               disabled={!hasChat || processing}

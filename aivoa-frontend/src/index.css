@@ -42,6 +42,12 @@
     @apply cursor-default border-line bg-sunken text-ink-900 opacity-100 hover:border-line;
     -webkit-text-fill-color: #0e1116;
   }
+  /* Locked and empty: an explicit "Not recorded" in the muted ink. */
+  .field.field-empty,
+  .field[readonly]::placeholder {
+    color: #5f6875;
+    -webkit-text-fill-color: #5f6875;
+  }
   .field-ai-flash {
     @apply border-petrol-600 bg-petrol-50;
   }

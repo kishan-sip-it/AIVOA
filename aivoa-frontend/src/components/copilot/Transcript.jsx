@@ -138,7 +138,7 @@ export default function Transcript() {
         <button
           type="button"
           onClick={() => scrollToBottom(true)}
-          className="fixed bottom-[calc(var(--composer-h,120px)+64px+env(safe-area-inset-bottom)+12px)] left-1/2 z-20 inline-flex h-8 -translate-x-1/2 items-center gap-1 rounded-full border border-line-strong bg-white px-3 text-meta text-ink-900 shadow-pop animate-fadein lg:absolute lg:bottom-3"
+          className="fixed bottom-[calc(var(--composer-h,120px)+64px+env(safe-area-inset-bottom)+12px)] left-1/2 z-20 inline-flex h-8 [transform:translateX(-50%)] items-center gap-1 rounded-full border border-line-strong bg-white px-3 text-meta text-ink-900 shadow-pop animate-fadein lg:absolute lg:bottom-3"
         >
           Newest
           <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />

@@ -28,7 +28,7 @@ export default function ReadinessStrip() {
             <button
               type="button"
               onClick={() => focusField(name, { reveal: true })}
-              className="-my-2 rounded-chip px-0.5 py-2 font-medium text-minor-fg underline decoration-minor-line underline-offset-2"
+              className="relative -my-2 rounded-chip px-0.5 py-2 font-medium before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] text-minor-fg underline decoration-minor-line underline-offset-2"
             >
               {shortLabel(name)}
             </button>

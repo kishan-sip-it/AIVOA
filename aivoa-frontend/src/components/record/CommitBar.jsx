@@ -55,25 +55,25 @@ export function Receipt({ idPrefix = "receipt", compact = false }) {
     </span>
   );
 
+  // Phone: the short ID set large, the full one behind Copy ID. The dock
+  // already offers "New intake", so the receipt doesn't repeat it.
   if (compact) {
     return (
-      <div className="rounded-card border border-ok-line bg-white">
-        <div className="flex items-start gap-3 px-3 py-3">
-          <CircleCheck className="mt-0.5 h-5 w-5 shrink-0 text-ok-fg" {...ICON} />
-          <div className="min-w-0 flex-1">
-            <p className="eyebrow">Committed to QMS ledger</p>
-            <span id={`${idPrefix}-id`} tabIndex={-1} title={reference} className="block break-all font-mono text-[20px] font-medium leading-7 text-ink-900 outline-none focus-visible:outline-2">
-              {reference}
-            </span>
-          </div>
+      <div className="flex items-center gap-3 rounded-card border border-ok-line bg-white px-3 py-3">
+        <CircleCheck className="h-5 w-5 shrink-0 text-ok-fg" {...ICON} />
+        <div className="min-w-0 flex-1">
+          <p className="eyebrow">Committed to QMS ledger</p>
+          <span
+            id={`${idPrefix}-id`}
+            tabIndex={-1}
+            title={reference}
+            className="block truncate rounded-chip font-mono text-[20px] font-medium leading-7 text-ink-900 outline-none focus-visible:outline-2"
+          >
+            <span aria-hidden>{shortId(reference)}…</span>
+            <span className="sr-only">Record ID {reference}</span>
+          </span>
         </div>
-        <div className="flex gap-2 border-t border-line px-3 py-2">
-          <CopyButton text={reference} label="Copy ID" withText className="flex-1 border border-line" />
-          <button type="button" onClick={startNew} className="btn-primary flex-1">
-            <Plus className="h-4 w-4" {...ICON} />
-            Start new intake
-          </button>
-        </div>
+        <CopyButton text={reference} label="Copy ID" withText className="shrink-0 border border-line" />
       </div>
     );
   }
@@ -144,9 +144,14 @@ function StatusLine() {
 export function CommitButton({ className = "" }) {
   const status = useSelector((s) => s.complaint.status);
   const isCommitting = useSelector((s) => s.complaint.isCommitting);
+  const processing = useSelector((s) => s.complaint.isProcessing);
   const dupPending = useSelector(selectDuplicatesPending);
   const { commit } = useCommit();
-  const disabled = status !== "ready" || isCommitting;
+  const ready = status === "ready";
+  // Same rule as the phone dock: no commit while Copilot may still change
+  // the record, and the label says why.
+  const waiting = ready && processing && !isCommitting;
+  const disabled = !ready || isCommitting || processing;
 
   const button = (
     <button
@@ -156,10 +161,10 @@ export function CommitButton({ className = "" }) {
       aria-describedby={disabled ? "commit-status" : undefined}
       className={`btn-primary ${className}`}
     >
-      {isCommitting ? (
+      {isCommitting || waiting ? (
         <>
           <LoaderCircle className="h-4 w-4 animate-spin" {...ICON} />
-          Committing…
+          {isCommitting ? "Committing…" : "Copilot reading…"}
         </>
       ) : (
         <>
@@ -169,7 +174,7 @@ export function CommitButton({ className = "" }) {
       )}
     </button>
   );
-  if (disabled && !isCommitting) {
+  if (disabled && !isCommitting && !waiting) {
     return (
       <Tooltip label="Fill the 7 required fields first" side="top" align="end" describe={false}>
         {button}
@@ -179,12 +184,12 @@ export function CommitButton({ className = "" }) {
   return button;
 }
 
-export function ClearButton({ className = "" }) {
+export function ClearButton({ id = "clear-button", className = "" }) {
   const hasContent = useSelector(selectHasContent);
   const busy = useSelector((s) => s.complaint.isProcessing || s.complaint.isCommitting);
   const { clearWithUndo } = useCommit();
   return (
-    <button type="button" onClick={clearWithUndo} disabled={!hasContent || busy} className={`btn-ghost ${className}`}>
+    <button id={id} type="button" onClick={clearWithUndo} disabled={!hasContent || busy} className={`btn-ghost ${className}`}>
       <RotateCcw className="h-4 w-4" {...ICON} />
       Clear
     </button>

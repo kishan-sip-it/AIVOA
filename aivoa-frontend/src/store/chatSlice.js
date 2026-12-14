@@ -24,6 +24,11 @@ const chatSlice = createSlice({
     addMessage(state, action) {
       state.messages.push(action.payload);
     },
+    // A retried error row loses its Retry, so the same text is never sent twice.
+    markRetried(state, action) {
+      const m = state.messages.find((x) => x.id === action.payload);
+      if (m) m.retry = null;
+    },
     clearMessages(state) {
       state.messages = [];
     },
@@ -36,7 +41,7 @@ const chatSlice = createSlice({
   },
 });
 
-export const { addMessage, clearMessages, restoreChat, resetChat } = chatSlice.actions;
+export const { addMessage, markRetried, clearMessages, restoreChat, resetChat } = chatSlice.actions;
 
 // Messages that travel to the backend as chat_history: everything except the
 // welcome line and client-only system lines (e.g. the commit receipt).

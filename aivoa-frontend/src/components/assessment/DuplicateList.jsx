@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Check, TriangleAlert } from "lucide-react";
+import { Check, LoaderCircle, Search, TriangleAlert } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
 import { setDuplicatesReviewed } from "../../store/complaintSlice";
-import { selectLocked } from "../../store/selectors";
-import { formatAgo, formatDate, formatIsoDate, shortId } from "../../lib/format";
+import { selectDuplicateCheck, selectLocked } from "../../store/selectors";
+import { useCopilotActions } from "../../hooks/useCopilotActions";
+import { formatAgo, formatDate, shortId } from "../../lib/format";
 import CopyButton from "../common/CopyButton.jsx";
 
 const norm = (s) => (s || "").trim().toLowerCase();
@@ -47,20 +48,45 @@ function Header({ count, headingId, asHeading }) {
         <TriangleAlert className="h-4 w-4 shrink-0 text-minor-fg" strokeWidth={1.75} aria-hidden />
         {count} possible duplicate{count === 1 ? "" : "s"} in the ledger
       </Tag>
-      <p className="mt-1 text-meta text-ink-500">
-        Matched on the same batch, or the same product and customer. Checked when Copilot last read the complaint.
-      </p>
+      <p className="mt-1 text-meta text-ink-500">Matched on the same batch, or the same product and customer.</p>
     </div>
   );
 }
 
-// Possible duplicates found when Copilot last ran. Never blocks commit;
+// "Check the ledger" for the record as it is now. Needed in manual mode,
+// where nothing else re-runs the check after a field is typed by hand.
+function CheckLedger({ label = "Check the ledger" }) {
+  const { checkDuplicates } = useCopilotActions();
+  const checking = useSelector((s) => s.complaint.duplicatesChecking);
+  const processing = useSelector((s) => s.complaint.isProcessing);
+  return (
+    <button
+      type="button"
+      onClick={checkDuplicates}
+      disabled={checking || processing}
+      className="link inline-flex h-11 items-center gap-1.5 text-ui disabled:cursor-not-allowed disabled:text-ink-500 disabled:no-underline lg:h-8"
+    >
+      {checking ? (
+        <LoaderCircle className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden />
+      ) : (
+        <Search className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
+      )}
+      {checking ? "Checking the ledger…" : label}
+    </button>
+  );
+}
+
+// Separators come from CSS on every item after the first, so a wrapped
+// line starts with "·" instead of leaving one dangling at the end.
+const META = "flex flex-wrap items-center gap-y-0.5 [&>*+*]:before:mx-1.5 [&>*+*]:before:text-ink-500 [&>*+*]:before:content-['·']";
+
+// Possible duplicates from the last ledger check. Never blocks commit;
 // ticking the box changes "Commit anyway" back to "Commit to ledger".
-export default function DuplicateList({ variant = "rows", headingId, showHeading = true }) {
+export default function DuplicateList({ headingId, showHeading = true }) {
   const dispatch = useDispatch();
   const matches = useSelector((s) => s.complaint.duplicateMatches) || [];
   const data = useSelector((s) => s.complaint.extractedData);
-  const checked = useSelector((s) => s.complaint.duplicatesChecked);
+  const check = useSelector(selectDuplicateCheck);
   const reviewed = useSelector((s) => s.complaint.duplicatesReviewed);
   const processing = useSelector((s) => s.complaint.isProcessing);
   const locked = useSelector(selectLocked);
@@ -68,15 +94,34 @@ export default function DuplicateList({ variant = "rows", headingId, showHeading
 
   if (!matches.length) {
     let line;
-    if (processing) line = <p className="text-meta text-ink-500">Checking the ledger…</p>;
-    else if (checked)
+    if (check.status === "checking" || (processing && check.eligible))
+      line = <p className="text-meta text-ink-500">Checking the ledger…</p>;
+    else if (check.status === "fresh")
       line = (
         <p className="flex items-center gap-1.5 text-ui text-ink-700">
           <Check className="h-3.5 w-3.5 text-ok-fg" strokeWidth={2} aria-hidden />
           No matching complaints in the ledger
         </p>
       );
-    else line = <p className="text-meta text-ink-500">Checked after Copilot reads the complaint.</p>;
+    else if (check.status === "ineligible")
+      line = (
+        <p className="text-ui text-ink-500">
+          {locked ? "Not checked. The record has no batch number, or product and customer." : "Checked once the record has a batch number, or a product and customer."}
+        </p>
+      );
+    else
+      line = (
+        <div>
+          <p className="text-ui text-ink-700">
+            {locked
+              ? "Not checked against the ledger."
+              : check.status === "stale"
+              ? "Not checked for the current batch or customer."
+              : "Not checked against the ledger yet."}
+          </p>
+          {!locked && <CheckLedger />}
+        </div>
+      );
     return (
       <div>
         {showHeading && (
@@ -97,88 +142,38 @@ export default function DuplicateList({ variant = "rows", headingId, showHeading
     <div>
       <Header count={matches.length} headingId={headingId} asHeading={showHeading} />
 
-      {variant === "table" ? (
-        <div className="overflow-hidden rounded-card border border-line-strong">
-          <table className="w-full table-fixed text-left text-ui">
-            <thead className="bg-sunken">
-              <tr className="h-8">
-                <th scope="col" className="w-[112px] px-3 eyebrow">Record</th>
-                <th scope="col" className="px-3 eyebrow">Product</th>
-                <th scope="col" className="w-[124px] px-3 eyebrow">Batch</th>
-                <th scope="col" className="px-3 eyebrow">Customer</th>
-                <th scope="col" className="w-[150px] px-3 eyebrow">Logged</th>
-                <th scope="col" className="w-[176px] px-3 eyebrow">Reason</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ m, reason }) => (
-                <tr key={m.id} className="group h-9 border-t border-line">
-                  <td className="px-3">
-                    <span className="flex items-center gap-1">
-                      <span className="font-mono text-[13px]" title={m.id}>
-                        {shortId(m.id)}
-                      </span>
-                      <span className="opacity-0 transition-opacity duration-[120ms] focus-within:opacity-100 group-hover:opacity-100">
-                        <CopyButton text={m.id} label="Copy record ID" />
-                      </span>
-                    </span>
-                  </td>
-                  <td className="truncate px-3" title={m.product_name}>
-                    <Hit on={reason.sameProdCust}>{m.product_name}</Hit>
-                  </td>
-                  <td className="truncate px-3">
-                    <Hit on={reason.sameBatch} mono>
-                      {m.batch_number}
-                    </Hit>
-                  </td>
-                  <td className="truncate px-3" title={m.customer_name}>
-                    <Hit on={reason.sameProdCust}>{m.customer_name}</Hit>
-                  </td>
-                  <td className="whitespace-nowrap px-3">
-                    {m.created_at ? (
-                      <time dateTime={m.created_at}>
-                        <span className="font-mono text-[13px]">{formatIsoDate(m.created_at)}</span>{" "}
-                        <span className="text-meta text-ink-500">{formatAgo(m.created_at)}</span>
-                      </time>
-                    ) : (
-                      <span className="text-ink-500">–</span>
-                    )}
-                  </td>
-                  <td className="px-3">
-                    <ReasonTag reason={reason} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {check.status === "stale" && !locked && (
+        <div className="-mt-1 mb-2 flex flex-wrap items-center gap-x-2 text-meta text-ink-500">
+          <span>Checked for an earlier batch or customer.</span>
+          <CheckLedger label="Check again" />
         </div>
-      ) : (
-        <ul className="divide-y divide-line border-y border-line">
-          {rows.map(({ m, reason }) => (
-            <li key={m.id} className="py-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <p className="min-w-0 text-ui">
-                  <span className="font-medium text-ink-900">
-                    <Hit on={reason.sameProdCust}>{m.product_name}</Hit>
-                  </span>
-                  <span className="text-ink-500"> · </span>
-                  <Hit on={reason.sameBatch} mono>
-                    {m.batch_number}
-                  </Hit>
-                </p>
-                <ReasonTag reason={reason} />
-              </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-meta text-ink-500">
-                <Hit on={reason.sameProdCust}>{m.customer_name}</Hit>
+      )}
+
+      <ul className="divide-y divide-line border-y border-line">
+        {rows.map(({ m, reason }) => (
+          <li key={m.id} className="py-2.5">
+            <p className="min-w-0 text-ui">
+              <span className="font-medium text-ink-900">
+                <Hit on={reason.sameProdCust}>{m.product_name}</Hit>
+              </span>
+              <span className="text-ink-500"> · </span>
+              <span className="whitespace-nowrap">
+                <Hit on={reason.sameBatch} mono>
+                  {m.batch_number}
+                </Hit>
+              </span>
+            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-500">
+              <ReasonTag reason={reason} />
+              <div className={META}>
+                <span>
+                  <Hit on={reason.sameProdCust}>{m.customer_name}</Hit>
+                </span>
                 {m.created_at && (
-                  <>
-                    <span aria-hidden>·</span>
-                    <time dateTime={m.created_at}>
-                      Logged {formatDate(m.created_at)} · {formatAgo(m.created_at)}
-                    </time>
-                  </>
+                  <time dateTime={m.created_at} title={formatAgo(m.created_at)}>
+                    {formatDate(m.created_at)}
+                  </time>
                 )}
-                <span aria-hidden>·</span>
                 <span className="inline-flex items-center">
                   <span className="font-mono" title={m.id}>
                     {shortId(m.id)}
@@ -186,10 +181,10 @@ export default function DuplicateList({ variant = "rows", headingId, showHeading
                   <CopyButton text={m.id} label="Copy record ID" className="-my-2 lg:-my-1.5" />
                 </span>
               </div>
-            </li>
-          ))}
-        </ul>
-      )}
+            </div>
+          </li>
+        ))}
+      </ul>
 
       {hidden > 0 && (
         <button type="button" className="link mt-2 inline-flex h-11 items-center text-ui lg:h-8" onClick={() => setExpanded(true)}>

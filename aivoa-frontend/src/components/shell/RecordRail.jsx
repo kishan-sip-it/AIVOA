@@ -6,7 +6,6 @@ import { focusField, scrollToSection } from "../../lib/focusField";
 import { SECTIONS, fieldLabel } from "../../lib/fields";
 import ReadinessMeter from "../common/ReadinessMeter.jsx";
 import { severityTone } from "../common/SeverityBadge.jsx";
-import Tooltip from "../common/Tooltip.jsx";
 
 const RAIL_LABELS = {
   "01": "Origin & customer",
@@ -60,11 +59,17 @@ function useActiveSection() {
   return [active, setActive];
 }
 
-function describe(id, state) {
+// `revealed`: until the user asks what's missing (or tries to commit), the
+// counts stay neutral, so a fresh form doesn't open with warnings everywhere.
+function describe(id, state, revealed) {
   if (state.kind === "fields") {
     if (state.missing.length === 0) return { text: "complete", node: <Check className="h-3.5 w-3.5 text-ok-fg" strokeWidth={2} aria-hidden />, dot: "ok" };
     const n = state.missing.length;
-    return { text: `${n} missing`, node: <span className="font-mono text-meta font-medium text-minor-fg">{n}</span>, dot: "missing" };
+    return {
+      text: `${n} missing`,
+      node: <span className={`font-mono text-meta font-medium ${revealed ? "text-minor-fg" : "text-ink-500"}`}>{n}</span>,
+      dot: revealed ? "missing" : "hollow",
+    };
   }
   if (state.kind === "assessment") {
     const v = state.value;
@@ -75,7 +80,8 @@ function describe(id, state) {
     return { text: v, node: <span className={`text-meta font-medium ${severityTone(v)}`}>{v}</span>, dot: "severity", tone: severityTone(v) };
   }
   const v = state.value;
-  if (v === "unchecked") return { text: "not checked yet", node: <span className="text-meta text-ink-500">–</span>, dot: "hollow" };
+  if (v === "unchecked") return { text: "not checked", node: <span className="text-meta text-ink-500">–</span>, dot: "hollow" };
+  if (v === "checking") return { text: "checking", node: <span className="text-meta text-ink-500">…</span>, dot: "hollow" };
   if (v === "none") return { text: "none found", node: <Check className="h-3.5 w-3.5 text-ok-fg" strokeWidth={2} aria-hidden />, dot: "ok" };
   return { text: `${v} possible`, node: <span className="font-mono text-meta font-medium text-minor-fg">{v}</span>, dot: "missing" };
 }
@@ -94,7 +100,11 @@ export default function RecordRail() {
   const missing = useSelector(selectMissing);
   const states = useSelector(selectSectionStates);
   const locked = useSelector((s) => Boolean(s.complaint.qmsReference));
+  const revealed = useSelector((s) => s.complaint.missingRevealed);
   const [active, setActive] = useActiveSection();
+  // The commit bar already lists what's left; the rail repeats it only when
+  // it's short, or once the user has asked.
+  const showMissing = missing.length > 0 && !locked && (missing.length <= 3 || revealed);
 
   const go = (id) => {
     if (id !== "05" && id !== "06") setActive(id);
@@ -102,7 +112,7 @@ export default function RecordRail() {
   };
 
   return (
-    <aside aria-label="Record outline" className="hidden min-h-0 flex-col overflow-y-auto border-r border-line bg-canvas lg:flex">
+    <aside aria-label="Record outline" className="relative hidden min-h-0 flex-col overflow-y-auto overflow-x-hidden border-r border-line bg-canvas lg:flex">
       {/* lg: icon strip */}
       <div className="flex flex-col items-center gap-3 py-3 xl:hidden">
         <ReadinessMeter vertical />
@@ -112,16 +122,17 @@ export default function RecordRail() {
         <nav aria-label="Record sections" className="w-full">
           <ul className="space-y-1">
             {SECTIONS.map((s) => {
-              const d = describe(s.id, states[s.id]);
+              const d = describe(s.id, states[s.id], revealed);
               const current = active === s.id;
+              // A native title: the rail's overflow would clip a CSS tooltip.
               return (
                 <li key={s.id} className="flex justify-center">
-                  <Tooltip label={`${s.id} ${RAIL_LABELS[s.id]} · ${d.text}`} side="right" describe={false}>
                     <button
                       type="button"
                       onClick={() => go(s.id)}
                       aria-current={current ? "location" : undefined}
                       aria-label={`${s.id} ${s.title}: ${d.text}`}
+                      title={`${s.id} ${RAIL_LABELS[s.id]} · ${d.text}`}
                       className={`flex h-10 w-10 flex-col items-center justify-center gap-1 rounded transition-colors duration-[120ms] ${
                         current ? "bg-white text-ink-900 shadow-[inset_2px_0_0_#0B6E7C]" : "text-ink-500 hover:bg-white/70 hover:text-ink-900"
                       }`}
@@ -129,7 +140,6 @@ export default function RecordRail() {
                       <span className="font-mono text-[12px] font-medium leading-none">{s.id}</span>
                       <Dot kind={d.dot} tone={d.tone} />
                     </button>
-                  </Tooltip>
                 </li>
               );
             })}
@@ -162,7 +172,7 @@ export default function RecordRail() {
         <nav aria-label="Record sections" className="mt-2">
           <ul>
             {SECTIONS.map((s) => {
-              const d = describe(s.id, states[s.id]);
+              const d = describe(s.id, states[s.id], revealed);
               const current = active === s.id;
               return (
                 <li key={s.id}>
@@ -189,7 +199,7 @@ export default function RecordRail() {
           </ul>
         </nav>
 
-        {missing.length > 0 && !locked && (
+        {showMissing && (
           <div className="mt-4 border-t border-line pt-3">
             <p className="eyebrow px-4 pb-1">Missing</p>
             <ul>

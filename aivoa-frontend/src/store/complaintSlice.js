@@ -1,5 +1,6 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { EMPTY_EXTRACTED_DATA, EMPTY_RISK_ASSESSMENT, isComplaintComplete } from "../lib/complaintFields";
+import { duplicateKey } from "../lib/duplicates";
 
 const initialState = {
   rawInput: "",
@@ -22,7 +23,12 @@ const initialState = {
   aiFilledFields: [],
   aiEditedFields: [],
   aiAvailable: null, // null unknown | true | false
-  duplicatesChecked: false, // true once any workflow result has come back
+  // The backend only checks the ledger when it has a batch number, or both a
+  // product and a customer. This is the key (see lib/duplicates.js) of the
+  // values the last real check ran on; null when nothing was checked. The
+  // result is stale once the record's key no longer matches it.
+  duplicatesKey: null,
+  duplicatesChecking: false, // "Check the ledger" request in flight
   duplicatesReviewed: false, // "I've checked these" ticked for the current match set
   missingRevealed: false, // show "Needed before commit" on empty required fields
   startedAt: new Date().toISOString(), // shown as "DRAFT · 14 Dec 2026, 14:02"
@@ -71,6 +77,7 @@ const complaintSlice = createSlice({
         root_cause_recommendation,
         capa_recommendation,
         duplicate_matches,
+        byHand = false, // deterministic edit (e.g. "change name to X"): not Copilot's
       } = action.payload;
 
       const changed = [];
@@ -94,13 +101,39 @@ const complaintSlice = createSlice({
       state.highlightedFields = changed;
       state.updateToken = Date.now();
 
-      changed.forEach((field) => {
-        if (!state.aiFilledFields.includes(field)) state.aiFilledFields.push(field);
-      });
-      state.aiEditedFields = state.aiEditedFields.filter((f) => !changed.includes(f));
+      if (byHand) {
+        changed.forEach((field) => {
+          if (state.aiFilledFields.includes(field)) {
+            state.aiFilledFields = state.aiFilledFields.filter((f) => f !== field);
+            if (!state.aiEditedFields.includes(field)) state.aiEditedFields.push(field);
+          }
+        });
+      } else {
+        changed.forEach((field) => {
+          if (!state.aiFilledFields.includes(field)) state.aiFilledFields.push(field);
+        });
+        state.aiEditedFields = state.aiEditedFields.filter((f) => !changed.includes(f));
+      }
 
       if (matchIds(state.duplicateMatches) !== previousMatches) state.duplicatesReviewed = false;
-      state.duplicatesChecked = true;
+      // The backend skips the ledger check without a batch, or a product and
+      // customer, and returns [] — that is "not checked", not "none found".
+      state.duplicatesKey = duplicateKey(extracted_data || {});
+    },
+
+    // Result of "Check the ledger": only the duplicate part is applied, so a
+    // field typed while the check ran is never overwritten.
+    applyDuplicateCheck(state, action) {
+      if (state.qmsReference) return;
+      const { matches, key } = action.payload;
+      const previousMatches = matchIds(state.duplicateMatches);
+      state.duplicateMatches = matches || [];
+      if (matchIds(state.duplicateMatches) !== previousMatches) state.duplicatesReviewed = false;
+      state.duplicatesKey = key;
+    },
+
+    setDuplicatesChecking(state, action) {
+      state.duplicatesChecking = Boolean(action.payload);
     },
 
     clearHighlights(state) {
@@ -153,6 +186,8 @@ export const {
   setRawInput,
   updateField,
   applyWorkflowResult,
+  applyDuplicateCheck,
+  setDuplicatesChecking,
   clearHighlights,
   setProcessing,
   setCommitting,

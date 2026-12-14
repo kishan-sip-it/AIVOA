@@ -58,7 +58,13 @@ function Field({ name, className = "" }) {
     "aria-invalid": missing || undefined,
     "aria-describedby": missing ? helpId : undefined,
   };
-  const cls = `field ${mono ? "font-mono placeholder:font-sans" : ""} ${flash} ${missing ? "field-missing" : ""}`;
+  // A committed record never shows format hints ("e.g. 500 mg", mm/dd/yyyy):
+  // on the read-only surface they read like recorded values.
+  const emptyLocked = locked && !value;
+  const placeholder = locked ? "Not recorded" : def.placeholder;
+  const cls = `field ${mono && !emptyLocked ? "font-mono placeholder:font-sans" : ""} ${flash} ${
+    missing ? "field-missing" : ""
+  } ${emptyLocked ? "field-empty" : ""}`;
 
   let control;
   if (kind === "select") {
@@ -69,7 +75,7 @@ function Field({ name, className = "" }) {
     control = (
       <div className="relative">
         <select {...common} disabled={locked} className={`${cls} appearance-none pr-8`}>
-          <option value="">Select…</option>
+          <option value="">{emptyLocked ? "Not recorded" : "Select…"}</option>
           {def.options.map((opt) => (
             <option key={opt}>{opt}</option>
           ))}
@@ -89,21 +95,25 @@ function Field({ name, className = "" }) {
           {...common}
           readOnly={locked}
           rows={5}
-          placeholder={def.placeholder}
+          placeholder={placeholder}
           className={`${cls} h-auto min-h-[120px] resize-y py-2 leading-6 lg:leading-5`}
         />
-        <p className="mt-1 text-right font-mono text-meta text-ink-500" aria-hidden>
-          {value.length} chars
-        </p>
+        {!locked && (
+          <p className="mt-1 text-right font-mono text-meta text-ink-500" aria-hidden>
+            {value.length} chars
+          </p>
+        )}
       </>
     );
   } else {
+    // An empty locked date is a text input so it shows "Not recorded", not
+    // the browser's mm/dd/yyyy.
     control = (
       <input
         {...common}
-        type={kind === "date" ? "date" : "text"}
+        type={kind === "date" && !emptyLocked ? "date" : "text"}
         readOnly={locked}
-        placeholder={def.placeholder}
+        placeholder={placeholder}
         autoComplete="off"
         spellCheck={kind === "text" && !mono ? undefined : false}
         className={`${cls} ${kind === "date" ? "[color-scheme:light]" : ""}`}

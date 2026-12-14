@@ -51,8 +51,17 @@ function PrimaryControl() {
       </button>
     );
   }
+  if (processing) {
+    // Copilot may still change the record: say so instead of a dead button.
+    return (
+      <button type="button" disabled className="btn-primary">
+        <LoaderCircle className="h-4 w-4 animate-spin" {...ICON} />
+        Copilot reading…
+      </button>
+    );
+  }
   return (
-    <button type="button" onClick={commit} disabled={status !== "ready" || processing} className="btn-primary">
+    <button type="button" onClick={commit} disabled={status !== "ready"} className="btn-primary">
       {dupPending ? "Commit anyway" : "Commit"}
       <ArrowRight className="h-4 w-4" {...ICON} />
     </button>
@@ -70,8 +79,8 @@ export default function MobileDock() {
   const tabs = useRef([]);
 
   const items = [
-    { id: "record", label: "Record", Icon: ClipboardList, controls: "record" },
-    { id: "copilot", label: "Copilot", Icon: Sparkles, controls: "copilot" },
+    { id: "record", label: "Record", Icon: ClipboardList, controls: "panel-record" },
+    { id: "copilot", label: "Copilot", Icon: Sparkles, controls: "panel-copilot" },
   ];
 
   function onKeyDown(e) {

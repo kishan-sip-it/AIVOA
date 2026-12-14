@@ -32,7 +32,7 @@ export default function Section({ id, title, first = false, status, meta, childr
     >
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id={`section-${id}-title`} className="flex items-baseline gap-2 text-section text-ink-900 outline-none">
+          <h2 id={`section-${id}-title`} className="flex w-fit items-baseline gap-2 rounded-chip text-section text-ink-900 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-petrol-600">
             <span className="font-mono text-[12px] font-medium text-ink-500">{id}</span>
             {title}
           </h2>

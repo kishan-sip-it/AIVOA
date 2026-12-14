@@ -2,7 +2,8 @@ import { useEffect } from "react";
 import { ShieldCheck } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
 import { API_BASE_URL, checkHealth } from "../../api/complaintApi";
-import { setApiOnline } from "../../store/uiSlice";
+import { setApiOnline, setMobileTab } from "../../store/uiSlice";
+import { isDesktop } from "../../lib/media";
 import StatusBadge from "../common/StatusBadge.jsx";
 import Tooltip from "../common/Tooltip.jsx";
 
@@ -59,6 +60,18 @@ export default function AppBar() {
 
   return (
     <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line bg-white px-4 lg:static lg:col-span-full">
+      {/* First Tab stop: past the app bar and rail straight to the record. */}
+      <a
+        href="#record-scroller"
+        onClick={(e) => {
+          e.preventDefault();
+          if (!isDesktop()) dispatch(setMobileTab("record"));
+          requestAnimationFrame(() => document.getElementById("record-scroller")?.focus());
+        }}
+        className="btn-primary absolute left-2 top-1.5 z-50 -translate-y-16 focus-visible:translate-y-0 lg:top-1.5"
+      >
+        Skip to record
+      </a>
       <div className="flex min-w-0 items-center gap-2">
         <span className="grid h-5 w-5 shrink-0 place-items-center rounded-chip bg-petrol-600 text-white">
           <ShieldCheck className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />

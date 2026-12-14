@@ -1,7 +1,7 @@
 import { store } from "../store";
 import { revealMissing } from "../store/complaintSlice";
 import { setMobileTab } from "../store/uiSlice";
-import { isDesktop, isWide, scrollBehavior } from "./media";
+import { isDesktop, scrollBehavior } from "./media";
 
 function afterRender(fn) {
   requestAnimationFrame(() => requestAnimationFrame(fn));
@@ -21,12 +21,14 @@ export function focusField(name, { reveal = false } = {}) {
   });
 }
 
-// Scrolls to a record section. 05 and 06 live in the assessment column at
-// wide widths, so their target changes with the viewport.
+// Scrolls to a record section. 05 and 06 live in the assessment column when
+// it is shown (at `wide`, once there is an assessment), so the target is
+// whichever copy is visible.
 export function scrollToSection(id) {
   if (!isDesktop()) store.dispatch(setMobileTab("record"));
   afterRender(() => {
-    const columnTarget = isWide() && (id === "05" || id === "06") ? document.getElementById(`col-${id}`) : null;
+    const col = id === "05" || id === "06" ? document.getElementById(`col-${id}`) : null;
+    const columnTarget = col && col.offsetParent !== null ? col : null;
     const el = columnTarget || document.getElementById(`section-${id}`);
     if (!el) return;
     el.scrollIntoView({ block: "start", behavior: scrollBehavior() });

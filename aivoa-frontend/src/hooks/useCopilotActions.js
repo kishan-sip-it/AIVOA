@@ -1,8 +1,15 @@
 import { useCallback } from "react";
 import { useDispatch, useStore } from "react-redux";
-import { chatCorrection, processComplaint } from "../api/complaintApi";
-import { addMessage, toChatHistory } from "../store/chatSlice";
-import { applyWorkflowResult, setAiAvailable, setProcessing, setRawInput } from "../store/complaintSlice";
+import { chatCorrection, processComplaint, restoreConversation, snapshotConversation } from "../api/complaintApi";
+import { addMessage, markRetried, toChatHistory } from "../store/chatSlice";
+import {
+  applyDuplicateCheck,
+  applyWorkflowResult,
+  setAiAvailable,
+  setDuplicatesChecking,
+  setProcessing,
+  setRawInput,
+} from "../store/complaintSlice";
 import {
   setApiOnline,
   setLastRequestOk,
@@ -14,6 +21,8 @@ import { buildIntakeReply } from "../lib/intakeReply";
 import { isNetworkError } from "../lib/humanizeError";
 import { isDesktop } from "../lib/media";
 import { uid } from "../lib/format";
+import { duplicateKey } from "../lib/duplicates";
+import { showToast } from "../lib/toast";
 
 // Must match SUPPORTED_EXTENSIONS in app/services/document_service.py
 export const SUPPORTED_EXTENSIONS = [".pdf", ".docx", ".txt", ".eml"];
@@ -23,6 +32,14 @@ export const isSupportedFile = (file) =>
   Boolean(file) && SUPPORTED_EXTENSIONS.some((ext) => file.name.toLowerCase().endsWith(ext));
 
 const AI_OFF = /^AI triage is switched off/;
+// Replies the backend builds without any AI call. They say nothing about
+// whether AI is on, and a field they set was not filled by Copilot.
+const DETERMINISTIC_EDIT = /^Updated customer name to '/;
+const NOT_AI = /^(?:I couldn't apply that correction|I understood that as a field change)/;
+// Sent by "Check the ledger". Worded as a no-op field instruction so the
+// backend runs its correction workflow (which ends in duplicate_check_node)
+// with AI on or off, and the result is applied without a transcript row.
+const CHECK_LEDGER_MESSAGE = "Check the ledger for duplicates of this batch and customer. Do not change any field.";
 const now = () => new Date().toISOString();
 
 // File objects never go into Redux. Retry for a file finds it here by the
@@ -64,34 +81,48 @@ export function useCopilotActions() {
   // whether AI is on, and post the matching transcript row.
   const handleResult = useCallback(
     (result, { intake }) => {
-      dispatch(applyWorkflowResult(result));
+      const reply = result.ai_message || "";
+      const deterministic = DETERMINISTIC_EDIT.test(reply);
+      dispatch(applyWorkflowResult(deterministic ? { ...result, byHand: true } : result));
       const state = store.getState();
       const changed = state.complaint.highlightedFields;
       const text = intake ? result.notice || result.ai_message : result.ai_message || result.notice;
       const off = AI_OFF.test(result.notice || result.ai_message || "");
 
+      // Only real model output proves AI is on. Deterministic replies and
+      // the backend's own fallbacks leave the status as it was.
       const realAiOutput =
-        (intake && changed.length > 0) ||
-        Boolean(result.risk_assessment?.severity_suggested) ||
-        Boolean(result.complaint_summary);
+        !deterministic &&
+        ((intake && changed.length > 0) ||
+          Boolean(result.risk_assessment?.severity_suggested) ||
+          Boolean(result.complaint_summary) ||
+          (!intake && Boolean(reply) && !NOT_AI.test(reply) && !result.notice));
       if (off) dispatch(setAiAvailable(false));
-      else if (realAiOutput || (state.complaint.aiAvailable !== false && (result.notice || result.ai_message)))
-        dispatch(setAiAvailable(true));
+      else if (realAiOutput) dispatch(setAiAvailable(true));
 
+      const data = result.extracted_data || {};
+      const filled = MANDATORY_FIELDS.filter((f) => Boolean(data[f]));
       if (off) {
         pushAssistant({ kind: "notice", content: text });
       } else if (result.status === "error" && intake) {
         pushAssistant({
           kind: "text",
           tone: "warning",
-          content: "I couldn't process that message. Try plain, factual wording, or fill the form by hand.",
+          content:
+            result.notice || "I couldn't process that message. Try plain, factual wording, or fill the form by hand.",
         });
+      } else if (intake && !result.ai_message && result.notice && filled.length === 0) {
+        // Extraction failed: the backend's notice is the whole answer.
+        pushAssistant({ kind: "text", tone: "warning", content: result.notice });
       } else if (intake && !result.ai_message) {
-        const data = result.extracted_data || {};
+        // The notice (e.g. the assessment step failed after extraction
+        // worked) rides on the card and stays in chat_history.
+        const summary = buildIntakeReply(data);
         pushAssistant({
           kind: "extraction",
-          content: buildIntakeReply(data),
-          filled: MANDATORY_FIELDS.filter((f) => Boolean(data[f])),
+          content: result.notice ? `${result.notice}\n\n${summary}` : summary,
+          notice: result.notice || null,
+          filled,
           missing: MANDATORY_FIELDS.filter((f) => !data[f]),
           changed,
         });
@@ -112,6 +143,7 @@ export function useCopilotActions() {
         dispatch(setApiOnline(true));
         dispatch(setLastRequestOk(true));
         handleResult(outcome.result, outcome);
+        return true;
       } catch (err) {
         const network = isNetworkError(err);
         if (network) dispatch(setApiOnline(false));
@@ -129,6 +161,7 @@ export function useCopilotActions() {
               : `That didn't go through: ${network ? "couldn't reach the server" : detail}. Try again, or fill the form by hand.`,
           retry,
         });
+        return false;
       } finally {
         dispatch(setProcessing(false));
         dispatch(setProcessingSince(null));
@@ -210,8 +243,11 @@ export function useCopilotActions() {
     (message) => {
       const state = store.getState();
       if (!message?.retry || state.complaint.isProcessing || state.complaint.qmsReference) return;
+      // Only one live Retry per request: a new failure posts its own row.
+      dispatch(markRetried(message.id));
       if (message.retry.type === "file") {
         const file = retryFiles.get(message.id);
+        retryFiles.delete(message.id);
         if (!file) return;
         run(async () => ({ result: await processComplaint({ file }), intake: true }), {
           retry: { type: "file" },
@@ -223,8 +259,35 @@ export function useCopilotActions() {
       const hasStarted = Object.values(state.complaint.extractedData).some((v) => Boolean(v));
       run(requestText(message.retry.text, buildGraphState(state), hasStarted), { retry: message.retry });
     },
-    [requestText, run, store]
+    [dispatch, requestText, run, store]
   );
 
-  return { sendText, sendFile, retry };
+  // "Check the ledger": runs the backend's duplicate check for the record as
+  // it is now. Only the matches are applied, and no transcript row is added.
+  const checkDuplicates = useCallback(async () => {
+    const state = store.getState();
+    const c = state.complaint;
+    if (c.qmsReference || c.duplicatesChecking || !duplicateKey(c.extractedData)) return;
+    // The check mustn't change where the next chat message is routed.
+    const conversation = snapshotConversation();
+    dispatch(setDuplicatesChecking(true));
+    try {
+      const result = await chatCorrection({ message: CHECK_LEDGER_MESSAGE, state: buildGraphState(state) });
+      dispatch(setApiOnline(true));
+      dispatch(
+        applyDuplicateCheck({
+          matches: result.duplicate_matches || [],
+          key: duplicateKey(result.extracted_data || c.extractedData),
+        })
+      );
+    } catch (err) {
+      if (isNetworkError(err)) dispatch(setApiOnline(false));
+      showToast(dispatch, { text: "Couldn't reach the ledger. Try again.", kind: "error" });
+    } finally {
+      restoreConversation(conversation);
+      dispatch(setDuplicatesChecking(false));
+    }
+  }, [dispatch, store]);
+
+  return { sendText, sendFile, retry, checkDuplicates };
 }

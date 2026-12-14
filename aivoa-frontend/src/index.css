@@ -2,13 +2,94 @@
 @tailwind components;
 @tailwind utilities;
 
-html,
-body,
-#root {
-  height: 100%;
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  html {
+    color: #0e1116;
+    background: #f6f7f9;
+  }
+  body {
+    @apply font-sans text-ui antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid #0b6e7c;
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: #d3ecef;
+  }
 }
 
-body {
-  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased;
+@layer components {
+  .font-mono {
+    font-feature-settings: "tnum" 1, "zero" 1;
+  }
+  .eyebrow {
+    @apply text-over uppercase text-ink-500;
+  }
+  .field {
+    @apply block h-11 w-full rounded border border-control bg-white px-2.5 text-[16px] leading-6 text-ink-900
+      transition-[background-color,border-color,box-shadow] duration-[120ms] placeholder:text-ink-placeholder
+      hover:border-ink-500 focus:border-petrol-600 focus:outline-none focus:ring-[3px] focus:ring-petrol-100
+      lg:h-9 lg:text-field;
+  }
+  .field[readonly],
+  .field:disabled {
+    @apply cursor-default border-line bg-sunken text-ink-900 opacity-100 hover:border-line;
+    -webkit-text-fill-color: #0e1116;
+  }
+  .field-ai-flash {
+    @apply border-petrol-600 bg-petrol-50;
+  }
+  .field-missing {
+    @apply border-minor-fg;
+  }
+  .btn {
+    @apply inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded px-3.5 text-[13px] font-medium
+      transition-colors duration-[120ms] lg:h-9;
+  }
+  .btn-primary {
+    @apply btn bg-petrol-600 text-white hover:bg-petrol-700 disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-500;
+  }
+  .btn-ghost {
+    @apply btn text-ink-700 hover:bg-sunken disabled:cursor-not-allowed disabled:text-ink-500 disabled:hover:bg-transparent;
+  }
+  .btn-icon {
+    @apply inline-grid h-11 w-11 place-items-center rounded text-ink-700 transition-colors duration-[120ms] hover:bg-sunken
+      disabled:cursor-not-allowed disabled:text-ink-500 disabled:hover:bg-transparent lg:h-8 lg:w-8;
+  }
+  .link {
+    @apply rounded-chip font-medium text-petrol-600 underline-offset-2 hover:underline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  .indeterminate > span {
+    animation: none !important;
+    transform: none !important;
+    width: 100% !important;
+    opacity: 0.4;
+  }
+}
+
+/* AI flash: on quickly, then fade back over 1.6s once the class is removed. */
+@layer components {
+  .field.field-ai-flash {
+    transition-duration: 160ms;
+  }
+  .field.field-ai-fade {
+    transition-duration: 1600ms;
+  }
 }

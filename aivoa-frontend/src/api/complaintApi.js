@@ -2,7 +2,12 @@
 // VITE_API_BASE_URL (see .env.example) so it's easy to point at a
 // different host/port without touching code.
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+// Built for Vercel (production and preview), the app calls its own origin: vercel.json
+// forwards /api/* to the backend server-side, so no browser CORS setup is needed and every
+// preview URL works. VITE_API_BASE_URL is only used by the local dev server.
+export const API_BASE_URL = import.meta.env.PROD
+  ? ""
+  : import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
 
 // Keep a lightweight in-memory copy of the current workflow state. This is
 // especially useful when the backend needs to handle a follow-up even if the

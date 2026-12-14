@@ -121,6 +121,8 @@ GROQ_API_KEY=your_groq_api_key_here
 DATABASE_URL=postgresql://<user>:<password>@localhost:5432/aivoa_db
 ```
 
+`GROQ_API_KEY` is optional: without it the app still runs, AI triage replies that it is switched off, and manual entry, duplicate detection and commit keep working. Set `CORS_ORIGINS` (comma-separated) to allow a hosted frontend origin.
+
 Create the database once:
 ```bash
 createdb aivoa_db

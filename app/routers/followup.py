@@ -15,7 +15,7 @@ from fastapi import APIRouter
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
 
-from app.graph import correction_graph
+from app.graph import correction_graph, AI_ENABLED, AI_DISABLED_NOTICE
 from app.schemas import ChatRequest, ChatResponse
 
 logger = logging.getLogger("uvicorn.error")
@@ -23,13 +23,12 @@ logger = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/api/complaint", tags=["complaint"])
 
 _GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-if not _GROQ_API_KEY:
-    raise RuntimeError("GROQ_API_KEY is required")
 
 _followup_llm = ChatGroq(
     model="openai/gpt-oss-20b",
     temperature=0.2,
-    api_key=_GROQ_API_KEY,
+    # Placeholder when no key is set; _general_reply does not call it then.
+    api_key=_GROQ_API_KEY or "ai-disabled",
 )
 
 _GENERAL_CHAT_PROMPT = ChatPromptTemplate.from_messages([
@@ -124,6 +123,8 @@ def looks_like_field_edit(message: str) -> bool:
 
 
 def _general_reply(state: dict[str, Any], message: str) -> str:
+    if not AI_ENABLED:
+        return AI_DISABLED_NOTICE
     history = list(state.get("chat_history") or [])
     recent_history = history[-6:]
     chain = _GENERAL_CHAT_PROMPT | _followup_llm
@@ -176,10 +177,12 @@ async def follow_up(payload: ChatRequest):
         history.append({"role": "user", "content": message})
         history.append({"role": "ai", "content": ai_message})
         state["chat_history"] = history
-    elif looks_like_field_edit(message):
+    elif looks_like_field_edit(message) or not AI_ENABLED:
+        # With AI off, still run the workflow: duplicate detection and the
+        # completeness check are plain SQL/logic and work without a key.
         try:
             result_state = correction_graph.invoke(state)
-            ai_message = result_state.pop("_last_ai_message", None)
+            ai_message = result_state.pop("_last_ai_message", None) or result_state.get("notice")
             if not ai_message or ai_message.strip().lower().rstrip(".") in {"updated", "done", "ok", "sure"}:
                 ai_message = "I understood that as a field change, but I couldn't produce a useful confirmation. Please restate the field and its new value."
         except Exception as exc:

@@ -126,6 +126,8 @@ async def process_complaint(
         complaint_summary=result_state.get("complaint_summary", ""),
         root_cause_recommendation=result_state.get("root_cause_recommendation", ""),
         capa_recommendation=result_state.get("capa_recommendation", ""),
+        duplicate_matches=result_state.get("duplicate_matches", []),
+        notice=result_state.get("notice"),
     )
 
 
@@ -140,7 +142,7 @@ async def chat_with_copilot(payload: ChatRequest):
 
     try:
         result_state = correction_graph.invoke(state)
-        ai_message = result_state.pop("_last_ai_message", "Updated.")
+        ai_message = result_state.pop("_last_ai_message", None) or result_state.get("notice") or "Updated."
     except Exception as e:
         error_msg = str(e)
         if "I'm sorry" in error_msg or "can't help" in error_msg.lower():

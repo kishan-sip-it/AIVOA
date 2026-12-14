@@ -18,7 +18,7 @@ function ApiStatus() {
     </span>
   );
   return online === false ? (
-    <Tooltip label={API_BASE_URL} align="end">
+    <Tooltip label={API_BASE_URL || "AIVOA server"} align="end">
       {body}
     </Tooltip>
   ) : (

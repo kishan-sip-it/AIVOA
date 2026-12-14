@@ -2,7 +2,7 @@
 // VITE_API_BASE_URL (see .env.example) so it's easy to point at a
 // different host/port without touching code.
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
 
 // Keep a lightweight in-memory copy of the current workflow state. This is
 // especially useful when the backend needs to handle a follow-up even if the
@@ -156,4 +156,37 @@ export async function commitComplaint({
     }),
   });
   return handle(response);
+}
+
+
+/**
+ * GET /api/health — resolves true when the API answers, false otherwise.
+ * Never throws, so the app bar can call it on mount without a try/catch.
+ */
+export async function checkHealth() {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/health`);
+    if (!response.ok) return false;
+    const body = await response.json();
+    return body?.status === "ok";
+  } catch {
+    return false;
+  }
+}
+
+// Clearing the form and chat must also forget the routing state above, or
+// the next message would still go to /follow-up as if intake had started.
+export function resetConversation() {
+  conversationStarted = false;
+  conversationState = null;
+}
+
+// Used by Clear → Undo so the restored conversation routes exactly as before.
+export function snapshotConversation() {
+  return { conversationStarted, conversationState };
+}
+
+export function restoreConversation(snapshot) {
+  conversationStarted = Boolean(snapshot?.conversationStarted);
+  conversationState = snapshot?.conversationState ?? null;
 }

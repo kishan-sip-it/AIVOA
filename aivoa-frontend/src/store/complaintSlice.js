@@ -9,15 +9,32 @@ const initialState = {
   rootCauseRecommendation: null,
   capaRecommendation: null,
   duplicateMatches: [],
-  status: "pending", // "pending" | "ready" — mirrors backend ComplaintGraphState.status
+  status: "pending", // "pending" | "ready" | "error" — mirrors backend ComplaintGraphState.status
   isComplete: false,
-  highlightedFields: [], // field names to flash green for 2s (AI-driven updates)
+  highlightedFields: [], // field names to flash for 2s (AI-driven updates)
   updateToken: null, // bumped on every AI update so the highlight-clear effect re-fires
-  isProcessing: false, // true while /process or /chat is in flight
+  isProcessing: false, // true while /process or /follow-up is in flight
   isCommitting: false,
   qmsReference: null,
   error: null,
+  // Provenance: which values came from Copilot, and which of those the user
+  // then changed by hand. Hand-filled fields are in neither list.
+  aiFilledFields: [],
+  aiEditedFields: [],
+  aiAvailable: null, // null unknown | true | false
+  duplicatesChecked: false, // true once any workflow result has come back
+  duplicatesReviewed: false, // "I've checked these" ticked for the current match set
+  missingRevealed: false, // show "Needed before commit" on empty required fields
+  startedAt: new Date().toISOString(), // shown as "DRAFT · 14 Dec 2026, 14:02"
+  committedAt: null,
 };
+
+function matchIds(matches) {
+  return (matches || [])
+    .map((m) => m.id)
+    .sort()
+    .join("|");
+}
 
 const complaintSlice = createSlice({
   name: "complaint",
@@ -29,16 +46,22 @@ const complaintSlice = createSlice({
 
     // Manual edit by the user typing directly into a form field.
     updateField(state, action) {
+      if (state.qmsReference) return; // committed records are read-only
       const { field, value } = action.payload;
       state.extractedData[field] = value;
+      if (state.aiFilledFields.includes(field)) {
+        state.aiFilledFields = state.aiFilledFields.filter((f) => f !== field);
+        if (!state.aiEditedFields.includes(field)) state.aiEditedFields.push(field);
+      }
       state.isComplete = isComplaintComplete(state.extractedData);
       state.status = state.isComplete ? "ready" : "pending";
     },
 
-    // Applied after a successful /process or /chat call — merges the
+    // Applied after a successful /process or /follow-up call — merges the
     // backend's extracted_data/risk_assessment into state and flags which
-    // fields actually changed so the UI can highlight them green.
+    // fields actually changed so the UI can highlight them.
     applyWorkflowResult(state, action) {
+      if (state.qmsReference) return; // defensive lock after commit
       const {
         extracted_data,
         risk_assessment,
@@ -50,9 +73,6 @@ const complaintSlice = createSlice({
         duplicate_matches,
       } = action.payload;
 
-      // eslint-disable-next-line no-console
-      console.log("[applyWorkflowResult] duplicate_matches received:", duplicate_matches);
-
       const changed = [];
 
       Object.entries(extracted_data || {}).forEach(([field, value]) => {
@@ -60,6 +80,8 @@ const complaintSlice = createSlice({
           changed.push(field);
         }
       });
+
+      const previousMatches = matchIds(state.duplicateMatches);
 
       state.extractedData = { ...state.extractedData, ...extracted_data };
       state.riskAssessment = { ...state.riskAssessment, ...risk_assessment };
@@ -71,6 +93,14 @@ const complaintSlice = createSlice({
       state.status = status || (state.isComplete ? "ready" : "pending");
       state.highlightedFields = changed;
       state.updateToken = Date.now();
+
+      changed.forEach((field) => {
+        if (!state.aiFilledFields.includes(field)) state.aiFilledFields.push(field);
+      });
+      state.aiEditedFields = state.aiEditedFields.filter((f) => !changed.includes(f));
+
+      if (matchIds(state.duplicateMatches) !== previousMatches) state.duplicatesReviewed = false;
+      state.duplicatesChecked = true;
     },
 
     clearHighlights(state) {
@@ -87,6 +117,7 @@ const complaintSlice = createSlice({
 
     setCommitSuccess(state, action) {
       state.qmsReference = action.payload;
+      state.committedAt = new Date().toISOString();
       state.error = null;
     },
 
@@ -94,8 +125,26 @@ const complaintSlice = createSlice({
       state.error = action.payload;
     },
 
+    setAiAvailable(state, action) {
+      state.aiAvailable = action.payload;
+    },
+
+    setDuplicatesReviewed(state, action) {
+      if (state.qmsReference) return;
+      state.duplicatesReviewed = Boolean(action.payload);
+    },
+
+    revealMissing(state) {
+      state.missingRevealed = true;
+    },
+
+    // Undo after Clear puts the whole slice back as it was.
+    restoreComplaint(_state, action) {
+      return action.payload;
+    },
+
     resetComplaint() {
-      return initialState;
+      return { ...initialState, startedAt: new Date().toISOString() };
     },
   },
 });
@@ -109,6 +158,10 @@ export const {
   setCommitting,
   setCommitSuccess,
   setComplaintError,
+  setAiAvailable,
+  setDuplicatesReviewed,
+  revealMissing,
+  restoreComplaint,
   resetComplaint,
 } = complaintSlice.actions;
 

@@ -35,16 +35,25 @@ from app.schemas import (
 logger = logging.getLogger("uvicorn.error")
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-if not GROQ_API_KEY:
-    raise RuntimeError(
-        "GROQ_API_KEY not found in environment. Check that your .env file "
-        "exists in the project root and contains GROQ_API_KEY=gsk_..."
-    )
+
+# Without a key the app still runs: the form, duplicate detection and the
+# commit to the ledger all work, and every AI step returns AI_DISABLED_NOTICE
+# instead of calling Groq.
+AI_ENABLED = bool(GROQ_API_KEY)
+AI_DISABLED_NOTICE = (
+    "AI triage is switched off on this demo (no AI key is set), so I can't "
+    "read or assess the complaint for you. You can still fill in the form by "
+    "hand, see possible duplicates and commit the complaint to the ledger."
+)
+if not AI_ENABLED:
+    logger.warning("GROQ_API_KEY is not set: AI triage is switched off.")
 
 llm = ChatGroq(
     model="openai/gpt-oss-20b",
     temperature=0.1,
-    api_key=GROQ_API_KEY,
+    # A placeholder key lets the chains be built; _safe_invoke never calls
+    # them while AI_ENABLED is False.
+    api_key=GROQ_API_KEY or "ai-disabled",
 )
 
 extraction_llm = llm.with_structured_output(ExtractedComplaintData, method="json_mode")
@@ -84,6 +93,8 @@ def _safe_invoke(chain, inputs: dict, node_name: str):
     (e.g. Groq's safety filter declining a request) and malformed output.
     Callers use this to degrade gracefully instead of propagating a raw
     exception up to a 500 response."""
+    if not AI_ENABLED:
+        return None, AI_DISABLED_NOTICE
     try:
         result = chain.invoke(inputs)
         return _to_dict(result), None

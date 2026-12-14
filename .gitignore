@@ -64,3 +64,6 @@ Desktop.ini
 .pytest_cache/
 .coverage
 htmlcov/
+.vercel
+.env*
+!.env.example

@@ -4,6 +4,7 @@ main.py
 FastAPI application entrypoint for AIVOA.
 """
 
+import os
 import sys
 import logging
 import traceback
@@ -26,9 +27,15 @@ app = FastAPI(
     version="1.0.0",
 )
 
+# Extra allowed origins (e.g. the hosted frontend) come from CORS_ORIGINS,
+# a comma-separated list.
+ALLOWED_ORIGINS = {"http://localhost:3000", "http://localhost:5173", "https://aivoa1.netlify.app"} | {
+    o.strip().rstrip("/") for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()
+}
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:5173", "https://aivoa1.netlify.app"],
+    allow_origins=sorted(ALLOWED_ORIGINS),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -44,8 +51,6 @@ print("Loading intelligent follow-up router...", flush=True)
 app.include_router(followup.router)
 print("Intelligent follow-up router loaded.", flush=True)
 
-
-ALLOWED_ORIGINS = {"http://localhost:3000", "http://localhost:5173", "https://aivoa1.netlify.app"}
 
 
 @app.exception_handler(Exception)

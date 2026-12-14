@@ -15,13 +15,20 @@ export default function ReadinessMeter({ vertical = false, className = "", toolt
 
   return (
     <div
-      role="meter"
-      aria-valuemin={0}
-      aria-valuemax={7}
-      aria-valuenow={filled}
-      aria-label="Required fields filled"
+      role="group"
+      aria-label="Required fields"
       className={`flex ${vertical ? "flex-col items-center" : "items-center"} ${className}`}
     >
+      {/* A meter can't contain buttons, so the value lives in its own node. */}
+      <span
+        role="meter"
+        aria-valuemin={0}
+        aria-valuemax={7}
+        aria-valuenow={filled}
+        aria-valuetext={`${filled} of 7`}
+        aria-label="Required fields filled"
+        className="sr-only"
+      />
       {ticks.map((tick) => {
         const color = complete
           ? "bg-ok-fg"

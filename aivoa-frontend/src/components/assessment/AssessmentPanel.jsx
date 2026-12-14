@@ -51,7 +51,7 @@ function Prose({ value, strong, flash, copyLabel, termId }) {
       {(overflows || open) && (
         <button
           type="button"
-          className="link mt-0.5 text-meta"
+          className="link mt-0.5 inline-flex min-h-11 items-center text-meta lg:min-h-0"
           aria-expanded={open}
           aria-controls={`${termId}-v`}
           onClick={() => setOpen((v) => !v)}

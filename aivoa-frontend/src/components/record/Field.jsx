@@ -76,7 +76,7 @@ function Field({ name, className = "" }) {
           {!hasExactMatch && <option value={value}>{value}</option>}
         </select>
         <ChevronsUpDown
-          className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-500"
+          className="pointer-events-none absolute inset-y-0 right-2.5 my-auto h-3.5 w-3.5 text-ink-500"
           strokeWidth={1.75}
           aria-hidden
         />

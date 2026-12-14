@@ -202,7 +202,7 @@ export default function RecordRail() {
                   >
                     <span className="min-w-0 flex-1 truncate">{fieldLabel(name)}</span>
                     <ArrowRight
-                      className="h-3.5 w-3.5 shrink-0 text-ink-500 transition-transform duration-[120ms] group-hover:translate-x-0.5"
+                      className="h-3.5 w-3.5 shrink-0 text-ink-500 transition-transform duration-[120ms] group-hover:[transform:translateX(2px)]"
                       strokeWidth={1.75}
                       aria-hidden
                     />

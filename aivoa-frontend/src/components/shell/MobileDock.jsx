@@ -21,7 +21,7 @@ function PrimaryControl() {
   if (reference) {
     return (
       <div className="flex items-center gap-2">
-        <span className="hidden h-6 items-center rounded-chip bg-sunken px-1.5 font-mono text-[12px] text-ink-700 min-[380px]:inline-flex">
+        <span className="hidden h-6 items-center rounded-chip bg-sunken px-1.5 font-mono text-[12px] text-ink-700 min-[420px]:inline-flex">
           {shortId(reference)}
         </span>
         <button type="button" onClick={startNew} className="btn-ghost border border-line px-3">
@@ -86,7 +86,7 @@ export default function MobileDock() {
     <nav
       aria-label="Intake"
       className={`fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] transition-transform duration-[180ms] ease-enter lg:hidden ${
-        hidden ? "translate-y-full" : ""
+        hidden ? "[transform:translateY(100%)]" : ""
       }`}
     >
       <div className="flex h-16 items-center justify-between gap-3 px-4 md:px-6">

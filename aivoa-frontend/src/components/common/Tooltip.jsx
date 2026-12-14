@@ -3,11 +3,11 @@ import { Children, cloneElement, useId } from "react";
 const SIDES = {
   bottom: "top-full mt-1.5",
   top: "bottom-full mb-1.5",
-  right: "left-full top-1/2 ml-2 -translate-y-1/2",
-  left: "right-full top-1/2 mr-2 -translate-y-1/2",
+  right: "left-full top-1/2 ml-2 [transform:translateY(-50%)]",
+  left: "right-full top-1/2 mr-2 [transform:translateY(-50%)]",
 };
 const ALIGN = {
-  center: "left-1/2 -translate-x-1/2",
+  center: "left-1/2 [transform:translateX(-50%)]",
   start: "left-0",
   end: "right-0",
 };

@@ -29,7 +29,7 @@ export default function DuplicateBanner() {
       </span>
       <button
         type="button"
-        className="-my-1 rounded-chip px-1 py-1 font-medium text-minor-fg underline underline-offset-2 hover:no-underline"
+        className="relative -my-1 rounded-chip px-1 py-1 font-medium text-minor-fg before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] lg:before:hidden underline underline-offset-2 hover:no-underline"
         onClick={() => scrollToSection("06")}
       >
         Review
